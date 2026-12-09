@@ -1,0 +1,109 @@
+import React, { useEffect, useId, useRef } from 'react'
+import { Button } from '../../components/ui/Button'
+
+function discoveredDate(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toISOString().slice(0, 10)
+}
+
+const fields = [
+  ['Title', (lead) => lead.title],
+  ['Company', (lead) => lead.organization_name || lead.company_name],
+  ['Source', (lead) => lead.source_name],
+  ['Discovered date (UTC)', (lead) => discoveredDate(lead.discovered_at)],
+]
+
+const cellStyle = {
+  textAlign: 'left',
+  verticalAlign: 'top',
+  padding: '10px 8px',
+  borderBottom: '1px solid var(--color-border)',
+  overflowWrap: 'anywhere',
+}
+
+/**
+ * The drawer supplies the lead and one flagged candidate. Decision handlers receive
+ * (leadId, candidateId); the caller owns the flag and closes the modal after saving.
+ */
+export default function DuplicateCompareModal({ isOpen, lead, candidate, onClose, onKeep, onDismiss }) {
+  const dialogRef = useRef(null)
+  const titleId = useId()
+  const visible = Boolean(isOpen && lead && candidate)
+
+  useEffect(() => {
+    if (!visible) return
+    const dialog = dialogRef.current
+    const opener = document.activeElement
+    dialog.showModal()
+    return () => {
+      dialog.close()
+      if (opener?.isConnected && document.activeElement === document.body) opener.focus()
+    }
+  }, [visible])
+
+  if (!visible) return null
+
+  function closeOnEscape(event) {
+    if (event.key !== 'Escape') return
+    // The underlying drawer also listens for Escape on window.
+    event.stopPropagation()
+    event.preventDefault()
+    onClose()
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      onKeyDown={closeOnEscape}
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
+      style={{
+        margin: 'auto', width: 'min(42rem, calc(100% - 24px))', maxHeight: '90vh',
+        padding: 'clamp(12px, 3vw, 24px)', overflow: 'auto',
+        border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)',
+        boxShadow: 'var(--shadow-lg)', color: 'var(--color-text-main)',
+      }}
+    >
+      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+        <h2 id={titleId} style={{ fontSize: '1.25rem' }}>Compare possible duplicates</h2>
+        <Button variant="secondary" onClick={onClose}>Close</Button>
+      </header>
+
+      <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', margin: '16px 0' }}>
+        <thead>
+          <tr>
+            <th scope="col" style={cellStyle}>Field</th>
+            <th scope="col" style={cellStyle}>Current lead</th>
+            <th scope="col" style={cellStyle}>Possible duplicate</th>
+          </tr>
+        </thead>
+        <tbody>
+          {fields.map(([label, read]) => {
+            const current = read(lead)?.trim() || ''
+            const other = read(candidate)?.trim() || ''
+            const different = current !== other
+            return (
+              <tr key={label} style={different ? { backgroundColor: 'var(--color-score-medium-bg)' } : undefined}>
+                <th scope="row" style={cellStyle}>
+                  {label}
+                  {different && <small style={{ display: 'block', fontWeight: 500 }}>{current && other ? 'Different' : 'Missing value'}</small>}
+                </th>
+                <td style={cellStyle}>{current || 'Not provided'}</td>
+                <td style={cellStyle}>{other || 'Not provided'}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+
+      <footer style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '8px' }}>
+        <Button variant="secondary" onClick={() => onKeep(lead.id, candidate.id)}>Keep flag</Button>
+        <Button onClick={() => onDismiss(lead.id, candidate.id)}>Dismiss flag</Button>
+      </footer>
+    </dialog>
+  )
+}
