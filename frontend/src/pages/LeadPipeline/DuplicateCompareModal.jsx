@@ -14,6 +14,74 @@ const fields = [
   ['Discovered date (UTC)', (lead) => discoveredDate(lead.discovered_at)],
 ]
 
+// lead-001 is the existing Acme fixture used by the pipeline's offline fallback.
+const demoCandidates = [{
+  id: 'fe43-demo-acme', company_name: 'Acme Cloud Robotics', title: 'Junior Python Developer',
+  source_name: 'Company careers', discovered_at: '2026-10-15', review_required: true,
+}]
+
+function reviewKey(leadId, candidateId) {
+  return 'crm:fe43:mock:' + JSON.stringify([leadId, candidateId])
+}
+
+function readMockDecision(leadId, candidateId) {
+  try {
+    return window.localStorage.getItem(reviewKey(leadId, candidateId))
+  } catch {
+    return null
+  }
+}
+
+// A future API adapter can supply saveDecision(leadId, candidateId, 'keep' | 'dismiss').
+// Its promise must resolve only after the server accepts the decision.
+export function DuplicateReview({ lead, saveDecision }) {
+  const [decisions, setDecisions] = useState({})
+  const [seen, setSeen] = useState([])
+  const [selected, setSelected] = useState(null)
+  const supplied = lead.potential_duplicates
+  const candidates = Array.isArray(supplied) ? supplied : (
+    supplied == null && lead.id === 'lead-001' && !saveDecision ? demoCandidates : []
+  )
+
+  function decisionFor(id) {
+    return decisions[id] ?? (saveDecision ? null : readMockDecision(lead.id, id))
+  }
+
+  const flagged = candidates.filter(item => item?.id && item.id !== lead.id &&
+    item.review_required === true && decisionFor(item.id) !== 'dismiss')
+  const active = flagged.find(item => item.id === selected) ??
+    flagged.find(item => !seen.includes(item.id) && decisionFor(item.id) !== 'keep')
+
+  function close(id) {
+    setSeen(previous => previous.includes(id) ? previous : [...previous, id])
+    setSelected(null)
+  }
+
+  async function save(leadId, candidateId, decision) {
+    if (saveDecision) await saveDecision(leadId, candidateId, decision)
+    else window.localStorage.setItem(reviewKey(leadId, candidateId), decision)
+    setDecisions(previous => ({ ...previous, [candidateId]: decision }))
+    close(candidateId)
+  }
+
+  if (!lead.id || !flagged.length) return null
+  return (
+    <section aria-label="Duplicate review" style={{ marginBottom: '24px' }}>
+      <h3>Possible duplicates</h3>
+      {!saveDecision && <p>Review decisions are saved in this browser.</p>}
+      {flagged.map(item => (
+        <Button key={item.id} variant="secondary" onClick={() => setSelected(item.id)}>
+          Compare {item.title || 'lead'}{decisionFor(item.id) === 'keep' ? ' (flag kept)' : ''}
+        </Button>
+      ))}
+      {active && <DuplicateCompareModal isOpen lead={lead} candidate={active}
+        onClose={() => close(active.id)}
+        onKeep={(leadId, id) => save(leadId, id, 'keep')}
+        onDismiss={(leadId, id) => save(leadId, id, 'dismiss')} />}
+    </section>
+  )
+}
+
 const cellStyle = {
   textAlign: 'left',
   verticalAlign: 'top',

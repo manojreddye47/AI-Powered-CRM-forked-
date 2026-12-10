@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo } from 'react'
 import { MOCK_LEADS } from '../../mocks/sampleLeads'
+import { DuplicateReview } from './DuplicateCompareModal'
 
 const displayValue = (value) => {
   return value !== null && value !== undefined && value !== ''
@@ -7,7 +8,7 @@ const displayValue = (value) => {
     : '—'
 }
 
-export default function LeadDetailDrawer({ lead: rawLead, isOpen, onClose }) {
+export default function LeadDetailDrawer({ lead: rawLead, isOpen, onClose, saveDuplicateDecision }) {
   useEffect(() => {
     const handleEscape = (event) => {
       if (event.key === 'Escape') {
@@ -91,6 +92,8 @@ export default function LeadDetailDrawer({ lead: rawLead, isOpen, onClose }) {
             ✕
           </button>
         </div>
+
+        <DuplicateReview key={lead.id} lead={lead} saveDecision={saveDuplicateDecision} />
 
         {/* Source Details */}
         <section style={{ marginBottom: '24px' }}>
