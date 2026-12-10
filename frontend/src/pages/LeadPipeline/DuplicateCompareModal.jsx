@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '../../components/ui/Button'
 
 function discoveredDate(value) {
@@ -20,6 +20,41 @@ const cellStyle = {
   padding: '10px 8px',
   borderBottom: '1px solid var(--color-border)',
   overflowWrap: 'anywhere',
+}
+
+function FlagActions({ leadId, candidateId, onKeep, onDismiss }) {
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const inFlight = useRef(false)
+
+  async function save(handler) {
+    if (inFlight.current) return
+    if (!leadId || !candidateId || typeof handler !== 'function') {
+      setError('This decision cannot be saved for this lead pair.')
+      return
+    }
+    inFlight.current = true
+    setSaving(true)
+    setError('')
+    try {
+      await handler(leadId, candidateId)
+    } catch {
+      setError('Could not confirm the flag decision. Please try again.')
+    } finally {
+      inFlight.current = false
+      setSaving(false)
+    }
+  }
+
+  return (
+    <>
+      {error && <p role="alert">{error}</p>}
+      <footer aria-busy={saving} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '8px' }}>
+        <Button variant="secondary" disabled={saving} onClick={() => save(onKeep)}>Keep flag</Button>
+        <Button disabled={saving} onClick={() => save(onDismiss)}>Dismiss flag</Button>
+      </footer>
+    </>
+  )
 }
 
 /**
@@ -100,10 +135,8 @@ export default function DuplicateCompareModal({ isOpen, lead, candidate, onClose
         </tbody>
       </table>
 
-      <footer style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '8px' }}>
-        <Button variant="secondary" onClick={() => onKeep(lead.id, candidate.id)}>Keep flag</Button>
-        <Button onClick={() => onDismiss(lead.id, candidate.id)}>Dismiss flag</Button>
-      </footer>
+      <FlagActions key={JSON.stringify([lead.id, candidate.id])} leadId={lead.id} candidateId={candidate.id}
+        onKeep={onKeep} onDismiss={onDismiss} />
     </dialog>
   )
 }
